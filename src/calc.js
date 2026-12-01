@@ -185,8 +185,11 @@ export function calcMonth({ year, month, employee, records = {}, overrides = {},
   const wage = Number(employee.hourlyWage) || 0;
   const prefix = monthKey(year, month);
   let monthActualHours = 0;
+  let monthWorkDays = 0;
   for (let d = 1; d <= daysInMonth(year, month); d++) {
-    monthActualHours += dayActualHours(records[`${prefix}-${String(d).padStart(2, '0')}`]);
+    const h = dayActualHours(records[`${prefix}-${String(d).padStart(2, '0')}`]);
+    monthActualHours += h;
+    if (h > 0) monthWorkDays++;
   }
 
   const weeks = mondaysInMonth(year, month).map((mon) =>
@@ -203,6 +206,7 @@ export function calcMonth({ year, month, employee, records = {}, overrides = {},
     month,
     weeks,
     monthActualHours,
+    monthWorkDays,
     basePay,
     holidayHours: sum(weeks.map((w) => w.holidayHours)),
     holidayPay,

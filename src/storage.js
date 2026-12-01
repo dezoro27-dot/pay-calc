@@ -13,6 +13,9 @@ export function defaultState() {
       minWages: { 2026: 10320 },
       overtimeEnabled: false,
       apiKey: '',
+      bizName: '', // 명세서용 사업장 이름
+      payMonthOffset: 1, // 지급 시기: 1=다음 달, 0=그 달
+      payDay: '', // 지급일(일)
       rules: { ...DEFAULT_RULES },
     },
     ui: { tab: 'calendar', empId: null, year: now.getFullYear(), month: now.getMonth() + 1 },

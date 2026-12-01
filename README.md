@@ -31,6 +31,7 @@ npm test
 | `tests/calc.test.js` | 계산 검증 테스트 (요구사항 예시 4개 + 추가 확인) |
 | `src/app.js` | 화면 4개: 달력 / 캡처 / 급여 / 설정 |
 | `src/ocr.js` | 스케줄표 캡처를 Claude AI로 읽기 |
+| `src/payslip.js` | 급여명세서 JPG·엑셀(xlsx) 만들기 |
 | `src/storage.js` | 이 브라우저에 저장 (껐다 켜도 유지) |
 
 ## 계산 규칙 요약

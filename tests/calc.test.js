@@ -10,6 +10,7 @@ import {
   weeklyOvertimeHours,
   minWageForYear,
 } from '../src/calc.js';
+import { buildPayslip, payDateText, payslipFileName } from '../src/payslip.js';
 
 // 2026-12-07 은 월요일
 const MON = '2026-12-07';
@@ -128,6 +129,7 @@ test('월 급여: 기본급 + 주휴수당, 가산수당은 기본 꺼짐', () =
   const off = calcMonth({ year: 2026, month: 12, employee, records });
   // 12월 평일 23일 × 9시간 = 207시간
   assert.equal(off.monthActualHours, 207);
+  assert.equal(off.monthWorkDays, 23); // 1/1은 12월 근무일수에 안 들어감
   assert.equal(off.basePay, 2070000);
   // 12/7, 14, 21, 28 네 주 모두 개근 → 8시간 × 4주
   assert.equal(off.holidayPay, 320000);
@@ -146,6 +148,31 @@ test('연장근로: 1일 8시간 초과와 주 40시간 초과를 중복 없이'
   assert.equal(weeklyOvertimeHours([10, 8, 8, 8, 8, 0, 0]), 2); // 하루 2시간 초과, 나머지 40
   assert.equal(weeklyOvertimeHours([8, 8, 8, 8, 8, 6, 0]), 6); // 주 46시간
   assert.equal(weeklyOvertimeHours([4, 4, 4, 0, 0, 0, 0]), 0);
+});
+
+test('급여명세서 내용 정리: 항목·총액·지급일', () => {
+  const employee = { name: '김민지', hourlyWage: 10000, weeklyDays: 5, weeklyHours: 20 };
+  const records = {};
+  for (let i = 0; i < 5; i++) records[day(i)] = { actual: [4] };
+  const result = calcMonth({ year: 2026, month: 12, employee, records });
+  const p = buildPayslip({ emp: employee, result, records, settings: { bizName: '에밀리플라워', payDay: 10, payMonthOffset: 1 }, year: 2026, month: 12 });
+  assert.equal(p.total, 240000);
+  assert.deepEqual(p.items.map((i) => i.amount), [200000, 40000]); // 가산수당 꺼짐 → 항목 없음
+  assert.equal(p.payDate, '2027년 1월 10일');
+  assert.equal(p.payPeriod, '2026년 12월 1일 ~ 2026년 12월 31일');
+  assert.equal(p.work.days, 5);
+  assert.equal(p.days.length, 31);
+  assert.equal(p.weeks.length, 4);
+  assert.equal(payslipFileName(p, 'jpg'), '급여명세서_김민지_2026년12월분.jpg');
+
+  const on = calcMonth({ year: 2026, month: 12, employee, records, overtimeEnabled: true });
+  assert.equal(buildPayslip({ emp: employee, result: on, records, year: 2026, month: 12 }).items.length, 3);
+});
+
+test('지급일: 그 달에 없는 날이면 말일, 설정 없으면 빈칸', () => {
+  assert.equal(payDateText(2027, 1, { payDay: 31, payMonthOffset: 1 }), '2027년 2월 28일');
+  assert.equal(payDateText(2026, 12, { payDay: 25, payMonthOffset: 0 }), '2026년 12월 25일');
+  assert.equal(payDateText(2026, 12, {}), '');
 });
 
 test('연도별 최저임금 찾기', () => {

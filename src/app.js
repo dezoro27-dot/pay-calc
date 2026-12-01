@@ -10,6 +10,7 @@ import {
   toKey,
 } from './calc.js';
 import { loadState, saveState } from './storage.js';
+import { buildPayslip, payslipFileName, payslipJpgBlob, payslipXlsxBlob, saveBlob } from './payslip.js';
 
 let state = loadState();
 const $ = (sel) => document.querySelector(sel);
@@ -397,11 +398,69 @@ function renderSummary() {
     <label class="check" style="margin-top:10px"><input type="checkbox" data-action="toggle-ot" ${overtimeEnabled ? 'checked' : ''} />
       <span>가산수당 계산 켜기<br><span class="muted small">1일 8시간 또는 1주 40시간 초과분에 시급의 50%를 더합니다. 상시 5인 미만 사업장은 법상 의무가 아닙니다.</span></span></label>
     <p class="muted small">4대보험·소득세는 빼지 않은 세전 금액입니다.</p>
+    <div class="grid2" style="margin-top:12px">
+      <button class="btn" data-action="slip-jpg">📄 명세서 JPG</button>
+      <button class="btn ghost" data-action="slip-xlsx">📊 엑셀 받기</button>
+    </div>
+    ${state.settings.bizName ? '' : '<p class="muted small" style="margin-top:8px">설정에서 사업장 이름·지급일을 넣으면 명세서에 함께 나와요.</p>'}
   </div>
   <div class="card">
     <h2>주별 내역</h2>
     ${weeks || '<p class="muted">이 달에 시작하는 주가 없습니다.</p>'}
   </div>`;
+}
+
+// ----- 급여명세서 JPG·엑셀 -----
+function currentPayslip() {
+  const emp = currentEmp();
+  const { year, month } = state.ui;
+  const { rules, overtimeEnabled } = state.settings;
+  const records = empRecords(emp);
+  const result = calcMonth({ year, month, employee: emp, records, overrides: empOverrides(emp), rules, overtimeEnabled });
+  return buildPayslip({ emp, result, records, settings: state.settings, year, month, issuedOn: todayKey() });
+}
+
+async function openPayslipJpg() {
+  const p = currentPayslip();
+  const blob = await payslipJpgBlob(p);
+  const url = URL.createObjectURL(blob);
+  const name = payslipFileName(p, 'jpg');
+  const sheet = $('#sheet');
+  sheet.innerHTML = `<div class="panel stack" role="dialog" aria-label="급여명세서 미리보기">
+    <div class="row"><h2 style="margin:0">급여명세서 미리보기</h2><button class="icon-btn" data-close aria-label="닫기">✕</button></div>
+    <img src="${url}" alt="${esc(p.empName)} ${esc(p.period)} 급여명세서" style="width:100%;border:1px solid var(--line);border-radius:8px" />
+    <button class="btn block" data-save-jpg>저장·보내기</button>
+    <p class="muted small">휴대폰에서는 공유 창이 열려요. “이미지 저장”을 누르면 사진첩에, 카카오톡을 고르면 바로 보낼 수 있어요.</p>
+  </div>`;
+  sheet.hidden = false;
+  sheet.onclick = async (ev) => {
+    const t = ev.target.closest('button') || ev.target;
+    if (ev.target === sheet || t.hasAttribute?.('data-close')) {
+      URL.revokeObjectURL(url);
+      return closeSheet();
+    }
+    if (t.hasAttribute?.('data-save-jpg')) {
+      const r = await saveBlob(blob, name);
+      if (r === 'downloaded') toast('명세서를 저장했습니다');
+    }
+  };
+}
+
+async function downloadPayslipXlsx(btn) {
+  const p = currentPayslip();
+  btn.disabled = true;
+  const label = btn.textContent;
+  btn.textContent = '만드는 중…';
+  try {
+    const blob = await payslipXlsxBlob(p);
+    const r = await saveBlob(blob, payslipFileName(p, 'xlsx'));
+    if (r === 'downloaded') toast('엑셀 파일을 저장했습니다');
+  } catch {
+    toast('엑셀을 만들지 못했어요. 인터넷 연결을 확인해주세요');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
 }
 
 // ===== 4. 직원 관리·설정 =====
@@ -439,6 +498,7 @@ function renderSettings() {
     <h2>${editing ? '직원 정보 수정' : '직원 추가'}</h2>
     <label class="field"><span>이름 (스케줄표에 적힌 이름과 같게)</span><input type="text" id="fName" value="${esc(f.name)}" placeholder="예: 김민지" /></label>
     <label class="field"><span>시급 (원)</span><input type="number" inputmode="numeric" id="fWage" value="${f.hourlyWage}" /></label>
+    <label class="field"><span>생년월일 또는 사원번호 (선택, 명세서에 표시)</span><input type="text" id="fIdInfo" value="${esc(f.idInfo || '')}" placeholder="예: 1998-03-15" /></label>
     <div class="grid2">
       <label class="field"><span>1주 소정근로일수</span><input type="number" inputmode="numeric" min="0" max="7" id="fDays" value="${f.weeklyDays}" /></label>
       <label class="field"><span>1주 소정근로시간</span><input type="number" inputmode="decimal" min="0" step="0.5" id="fHours" value="${f.weeklyHours}" /></label>
@@ -458,6 +518,18 @@ function renderSettings() {
       <button class="btn" data-action="mw-save">저장</button>
     </div>
     <p class="muted small">매년 고시되는 금액으로 직접 바꿔주세요. 시급이 최저임금보다 낮으면 급여 화면에 경고가 떠요.</p>
+  </div>
+  <div class="card stack">
+    <h2>급여명세서 정보</h2>
+    <label class="field"><span>사업장 이름</span><input type="text" id="bizName" value="${esc(s.bizName || '')}" placeholder="예: 에밀리플라워" /></label>
+    <div class="grid2">
+      <label class="field"><span>지급 시기</span><select class="input" id="payMonthOffset">
+        <option value="1" ${Number(s.payMonthOffset ?? 1) ? 'selected' : ''}>다음 달</option>
+        <option value="0" ${Number(s.payMonthOffset ?? 1) ? '' : 'selected'}>그 달</option>
+      </select></label>
+      <label class="field"><span>지급일 (일)</span><input type="number" inputmode="numeric" min="1" max="31" id="payDay" value="${s.payDay || ''}" placeholder="예: 10" /></label>
+    </div>
+    <button class="btn block" data-action="slipinfo-save">저장</button>
   </div>
   <div class="card stack">
     <h2>캡처 읽기 (Claude API 키)</h2>
@@ -495,14 +567,15 @@ function saveEmployee() {
   const hourlyWage = Math.round(Number($('#fWage').value));
   const weeklyDays = Math.round(Number($('#fDays').value));
   const weeklyHours = half($('#fHours').value);
+  const idInfo = $('#fIdInfo').value.trim();
   if (!name) return toast('이름을 넣어주세요');
   if (!(hourlyWage > 0)) return toast('시급을 넣어주세요');
   if (weeklyDays < 0 || weeklyDays > 7) return toast('소정근로일수는 0~7일');
   if (empForm.editingId) {
-    Object.assign(state.employees.find((e) => e.id === empForm.editingId), { name, hourlyWage, weeklyDays, weeklyHours });
+    Object.assign(state.employees.find((e) => e.id === empForm.editingId), { name, hourlyWage, weeklyDays, weeklyHours, idInfo });
     toast('수정했습니다');
   } else {
-    const e = { id: uid(), name, hourlyWage, weeklyDays, weeklyHours };
+    const e = { id: uid(), name, hourlyWage, weeklyDays, weeklyHours, idInfo };
     state.employees.push(e);
     state.ui.empId = e.id;
     toast(`${name} 님을 추가했습니다`);
@@ -627,6 +700,17 @@ main.addEventListener('click', (ev) => {
       return toast('기준값을 저장했습니다');
     }
     case 'export': return exportBackup();
+    case 'slip-jpg': return openPayslipJpg();
+    case 'slip-xlsx': return downloadPayslipXlsx(t);
+    case 'slipinfo-save': {
+      const day = Math.round(Number($('#payDay').value));
+      if ($('#payDay').value && (day < 1 || day > 31)) return toast('지급일은 1~31일');
+      state.settings.bizName = $('#bizName').value.trim();
+      state.settings.payMonthOffset = Number($('#payMonthOffset').value);
+      state.settings.payDay = $('#payDay').value ? day : '';
+      persist();
+      return toast('명세서 정보를 저장했습니다');
+    }
   }
 });
 
