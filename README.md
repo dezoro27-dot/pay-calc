@@ -3,7 +3,11 @@
 직원 근무시간을 기록하고 근로기준법 기준으로 주휴수당과 월 급여(세전)를 계산합니다.
 플로메이트와는 별개의 앱입니다.
 
-## 실행
+## 주소
+
+https://dezoro27-dot.github.io/pay-calc/ (GitHub Pages, main 브랜치에 push하면 1분 안에 반영)
+
+## 내 컴퓨터에서 실행
 
 ```bash
 cd ~/Desktop/pay-calc
