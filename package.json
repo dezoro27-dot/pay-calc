@@ -1,0 +1,11 @@
+{
+  "name": "pay-calc",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "직원 근무시간 기록과 주휴수당·월급(세전) 계산 웹앱",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "start": "node serve.js"
+  }
+}
